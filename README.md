@@ -32,6 +32,34 @@ carrying any absolute path works straight away. Narrow that with `--root`
 ./local-code-viewer --root /home/you/project --root /home/you/other
 ```
 
+### Keep it running in the background
+
+```bash
+./local-code-viewer start --root ~/code/project
+./local-code-viewer status
+./local-code-viewer stop
+```
+
+`start` takes the options in [Common options](#common-options), waits until the
+viewer answers, and prints its address and pid. It needs at least one `--root` or
+`--map`, so that a process left running does not serve the whole filesystem by
+accident; `--root /` does that on purpose. If a viewer is already running on the
+port, `start` shows that one and leaves it as it is.
+
+`status` exits `0` when a viewer is running and `1` when not. `stop` also stops a
+viewer that runs in a foreground terminal. All three take `--port`, and the port
+is how they find the viewer. A site served with `site` is not covered.
+
+Run `stop` on the machine that runs the viewer: from a container on the host's
+network, `status` works, but the process is not visible, so `stop` refuses. It
+checks the process through `/proc`, so it needs Linux.
+
+The background viewer's output goes to
+`${XDG_STATE_HOME:-$HOME/.local/state}/local-code-viewer/<port>.log`, which is
+replaced each time a new viewer starts.
+
+### Other ways to run it
+
 Everything after `local-code-viewer` is passed to the viewer; `--help` lists all of it. If
 you would rather not use the script:
 
@@ -71,8 +99,10 @@ also accepts `--port` (default `8765`), `--lexer`, and `--max-bytes`; run
 http://127.0.0.1:8765<absolute path>#L<n>
 ```
 
-The URL path is the file's own path. `GET /` is reserved for a short help page;
-every other URL path is resolved against the configured roots.
+The URL path is the file's own path. `GET /` is reserved for a short help page,
+and `GET /health` for a plain-text answer with the viewer's pid and roots, so a
+real file named `/health` is not reachable. Every other URL path is resolved
+against the configured roots.
 
 - Encode the characters that are special in a URL. A literal `#` or `?` in a
   file name must be percent-encoded (`%23`, `%3F`), otherwise the browser treats
@@ -126,7 +156,7 @@ Address a line with a #L<n> fragment, for example #L12.
 Press Ctrl-C to stop.
 ```
 
-`Ctrl-C` stops it.
+`Ctrl-C` stops it. Under `start`, this summary goes to the log file instead.
 
 ## Supported languages
 
@@ -189,7 +219,7 @@ inside the roots it is allowed to serve.
 
 | Status | When |
 | --- | --- |
-| `200` | File rendered, or the help page |
+| `200` | File rendered, the help page, or `/health` |
 | `400` | Directory or non-regular file; malformed percent-encoding in the URL path |
 | `403` | Path outside every configured root; unreadable file; unexpected `Host` |
 | `404` | No such file |
@@ -214,7 +244,7 @@ correctly, and requests inside the site root can never reach anything above it.
 The viewer is a local, single-user tool. It is nevertheless careful about the
 loopback boundary.
 
-With no arguments the allowed root is `/`, so every readable file on the machine
+Run in the foreground with no arguments, the allowed root is `/`, so every readable file on the machine
 can be requested. That is deliberate: generated links carry whatever absolute
 path their generator saw, and configuration should not be needed for them to
 work. The startup banner says when the whole filesystem is being served, and
@@ -232,7 +262,7 @@ work. The startup banner says when the whole filesystem is being served, and
 - Sends `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`,
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and
   `Cache-Control: no-store`.
-- Never writes to the filesystem, and never returns a traceback or an internal
+- Never writes to the files it serves, and never returns a traceback or an internal
   error detail to the browser. Error pages echo the requested link path; the
   real directory behind a translated `--map` prefix is not disclosed.
 - Logs the method and status only, not the requested path.
@@ -250,8 +280,8 @@ python3 -m unittest discover -s tests -t .
 
 The suite covers configuration and mapping validation, lexer selection and
 overrides, path authorization (including traversal and symlink escapes), line
-numbering and anchors, HTML escaping, and the HTTP surface including status codes
-and response headers.
+numbering and anchors, HTML escaping, the HTTP surface including status codes and
+response headers, and the background commands.
 
 ## Limitations
 
@@ -276,10 +306,11 @@ and response headers.
 ## Project layout
 
 ```text
-local-code-viewer              start the viewer, installing Pygments if needed
-local_code_viewer/config.py    mappings between link prefixes and directories
-local_code_viewer/resolve.py   path authorization and size checks
-local_code_viewer/render.py    Pygments selection, line anchors, page shell
-local_code_viewer/app.py       loopback HTTP server
-local_code_viewer/cli.py       argument parsing
+local-code-viewer                 start the viewer, installing Pygments if needed
+local_code_viewer/config.py       mappings between link prefixes and directories
+local_code_viewer/resolve.py      path authorization and size checks
+local_code_viewer/render.py       Pygments selection, line anchors, page shell
+local_code_viewer/app.py          loopback HTTP server
+local_code_viewer/background.py   start, status and stop
+local_code_viewer/cli.py          argument parsing
 ```

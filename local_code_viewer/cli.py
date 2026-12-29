@@ -8,6 +8,7 @@ import sys
 from collections.abc import Sequence
 
 from .app import describe_startup, serve
+from .background import show_viewer_status, start_viewer, stop_viewer
 from .config import (
     DEFAULT_LINK_PREFIX,
     DEFAULT_MAX_BYTES,
@@ -22,6 +23,17 @@ from .config import (
     canonical_directory,
 )
 from .render import validate_alias
+
+COMMANDS_HELP = (
+    "With no command, the viewer runs in the foreground. Commands: 'start' runs "
+    "it in the background, 'status' and 'stop' find and stop it, and 'site' "
+    "serves a website with code frames. Each takes --help."
+)
+
+START_EPILOG = (
+    "Runs the viewer in the background until 'stop'. At least one --root or --map "
+    "is required; pass '--root /' to serve every readable file."
+)
 
 
 def _port(raw: str) -> int:
@@ -60,13 +72,16 @@ def _lexer_argument(raw: str) -> LexerOverride:
     return LexerOverride(pattern=pattern, alias=alias)
 
 
-def build_parser() -> argparse.ArgumentParser:
+def build_parser(
+    prog: str = "local-code-viewer", epilog: str | None = COMMANDS_HELP
+) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="local-code-viewer",
+        prog=prog,
         description=(
             "Serve local source files over loopback HTTP with syntax highlighting "
             "and #L<n> line anchors. Read-only."
         ),
+        epilog=epilog,
     )
     parser.add_argument(
         "--port",
@@ -128,6 +143,21 @@ def build_configuration(arguments: argparse.Namespace, *, cwd: str) -> Configura
         max_bytes=arguments.max_bytes,
         lexer_overrides=tuple(arguments.lexers),
     )
+
+
+def build_port_parser(command: str, description: str) -> argparse.ArgumentParser:
+    """Build the parser of a command that only needs to know the viewer's port."""
+    parser = argparse.ArgumentParser(
+        prog=f"local-code-viewer {command}", description=description
+    )
+    parser.add_argument(
+        "--port",
+        type=_port,
+        default=DEFAULT_PORT,
+        metavar="PORT",
+        help=f"loopback port the viewer listens on (default: {DEFAULT_PORT})",
+    )
+    return parser
 
 
 def build_site_parser() -> argparse.ArgumentParser:
@@ -199,14 +229,34 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"local-code-viewer: {exc}", file=sys.stderr)
             return 2
         return serve(configuration)
+    if arguments and arguments[0] == "status":
+        parser = build_port_parser("status", "Show the viewer running on a port.")
+        return show_viewer_status(parser.parse_args(arguments[1:]).port)
+    if arguments and arguments[0] == "stop":
+        parser = build_port_parser("stop", "Stop the viewer running on a port.")
+        return stop_viewer(parser.parse_args(arguments[1:]).port)
 
-    parser = build_parser()
+    in_background = bool(arguments) and arguments[0] == "start"
+    if in_background:
+        arguments = arguments[1:]
+        parser = build_parser("local-code-viewer start", START_EPILOG)
+    else:
+        parser = build_parser()
     parsed = parser.parse_args(arguments)
+    if in_background and not (parsed.root or parsed.maps):
+        print(
+            "local-code-viewer: start needs at least one --root or --map, for example:\n"
+            "  local-code-viewer start --root ~/code/project",
+            file=sys.stderr,
+        )
+        return 2
     try:
         configuration = build_configuration(parsed, cwd=os.getcwd())
     except ConfigError as exc:
         print(f"local-code-viewer: {exc}", file=sys.stderr)
         return 2
+    if in_background:
+        return start_viewer(arguments, configuration.port)
     return serve(configuration)
 
 

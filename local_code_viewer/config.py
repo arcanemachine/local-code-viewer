@@ -14,6 +14,9 @@ DEFAULT_MAX_BYTES = 20 * 1024 * 1024
 # The reserved prefix that site mode uses for highlighted source frames.
 SITE_CODE_PREFIX = "/__code"
 
+# The reserved path that tells the background commands which process is serving.
+HEALTH_PATH = "/health"
+
 # The default root is the filesystem root, so links that carry any absolute path
 # work without configuration. Use --root to narrow it.
 DEFAULT_LINK_PREFIX = os.path.abspath(os.sep)

@@ -11,6 +11,7 @@
 # straight to the viewer, for example:
 #
 #   ./local-code-viewer --root ~/code/project --port 8765
+#   ./local-code-viewer start --root ~/code/project
 #
 set -eu
 
@@ -60,7 +61,7 @@ run_viewer() {
 }
 
 if pygments_ok "$python"; then
-  echo "Starting with $python (Pygments already available)." >&2
+  echo "Using $python (Pygments already available)." >&2
   run_viewer "$python" "$@"
 fi
 

@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from .config import DEFAULT_LINK_PREFIX, SITE_CODE_PREFIX, Configuration
+from .config import DEFAULT_LINK_PREFIX, HEALTH_PATH, SITE_CODE_PREFIX, Configuration
 from .render import (
     CONTENT_SECURITY_POLICY,
     SITE_CONTENT_SECURITY_POLICY,
@@ -20,6 +20,7 @@ from .render import (
 from .resolve import Outcome, StaticTarget, resolve_request, resolve_static
 
 HTML_CONTENT_TYPE = "text/html; charset=utf-8"
+TEXT_CONTENT_TYPE = "text/plain; charset=utf-8"
 DEFAULT_CONTENT_TYPE = "application/octet-stream"
 INDEX_FILENAME = "index.html"
 
@@ -119,6 +120,15 @@ class ViewerRequestHandler(BaseHTTPRequestHandler):
                 200,
                 render_help(self._configuration.mappings, self._bound_port),
                 head_only=head_only,
+            )
+            return
+        if requested == HEALTH_PATH:
+            lines = [f"ok pid={os.getpid()}", *describe_roots(self._configuration)]
+            self._respond(
+                200,
+                "\n".join(lines) + "\n",
+                head_only=head_only,
+                content_type=TEXT_CONTENT_TYPE,
             )
             return
         self._serve_code(requested, head_only=head_only)
@@ -359,6 +369,22 @@ class ViewerServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", configuration.port), ViewerRequestHandler)
 
 
+def describe_roots(configuration: Configuration) -> list[str]:
+    """Return one line for each root the viewer serves, after a heading."""
+    lines = ["Allowed paths:"]
+    for mapping in configuration.mappings:
+        if mapping.is_identity:
+            suffix = (
+                "  (every readable file on this filesystem)"
+                if mapping.link_prefix == DEFAULT_LINK_PREFIX
+                else ""
+            )
+            lines.append(f"  {mapping.link_prefix}{suffix}")
+        else:
+            lines.append(f"  {mapping.link_prefix} -> {mapping.actual_root}")
+    return lines
+
+
 def describe_startup(configuration: Configuration, bound_port: int) -> str:
     """Return the operator-facing startup summary."""
     lines = [f"Local code viewer listening on http://127.0.0.1:{bound_port}"]
@@ -366,17 +392,7 @@ def describe_startup(configuration: Configuration, bound_port: int) -> str:
         lines.append(f"Serving site: {configuration.site_root}")
         lines.append(f"Code frames:  {SITE_CODE_PREFIX}/<path> (same origin)")
     else:
-        lines.append("Allowed paths:")
-        for mapping in configuration.mappings:
-            if mapping.is_identity:
-                suffix = (
-                    "  (every readable file on this filesystem)"
-                    if mapping.link_prefix == DEFAULT_LINK_PREFIX
-                    else ""
-                )
-                lines.append(f"  {mapping.link_prefix}{suffix}")
-            else:
-                lines.append(f"  {mapping.link_prefix} -> {mapping.actual_root}")
+        lines.extend(describe_roots(configuration))
     if configuration.lexer_overrides:
         lines.append("Lexer overrides (last match wins):")
         for override in configuration.lexer_overrides:

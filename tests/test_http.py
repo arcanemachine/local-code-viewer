@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import http.client
 import io
+import os
 import tempfile
 import threading
 import unittest
@@ -106,6 +107,23 @@ class ViewerHttpTests(unittest.TestCase):
         self.assertIn("Local code viewer", body)
         self.assertIn(str(self.root), body)
         self.assertIn("#L", body)
+
+    # Health
+
+    def test_health_names_the_process_and_the_roots(self) -> None:
+        status, headers, body = self.get("/health")
+
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "text/plain; charset=utf-8")
+        first_line, _, roots = body.decode("utf-8").partition("\n")
+        self.assertEqual(first_line, f"ok pid={os.getpid()}")
+        self.assertIn(str(self.root), roots)
+
+    def test_health_refuses_an_unexpected_host(self) -> None:
+        status, _, body = self.request(path="/health", headers={"Host": "evil.example"})
+
+        self.assertEqual(status, 403)
+        self.assertNotIn(b"pid=", body)
 
     # Successful file rendering
 
