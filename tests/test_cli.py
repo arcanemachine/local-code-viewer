@@ -206,11 +206,10 @@ class SiteModeTests(unittest.TestCase):
         self.assertEqual(configuration.mappings[0].link_prefix, SITE_CODE_PREFIX)
         self.assertEqual(configuration.mappings[0].actual_root, self.root)
 
-    def test_site_port_has_its_own_default(self) -> None:
+    def test_site_port_has_a_default(self) -> None:
         configuration = build_site_configuration(self.parse(str(self.root)), cwd=self.cwd)
 
         self.assertEqual(configuration.port, DEFAULT_SITE_PORT)
-        self.assertEqual(DEFAULT_SITE_PORT, DEFAULT_PORT + 1)
 
     def test_site_root_must_exist(self) -> None:
         with self.assertRaises(ConfigError):
